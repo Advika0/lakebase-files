@@ -1,0 +1,79 @@
+# =====================================================================
+#  The Lakebase Files · Case 001: The Prompt Injection
+#  One bundle sets up everything: the Detective HQ app, its link to your
+#  Lakebase project, an MLflow experiment for ECHO's traces, and the
+#  "Start my case" job that loads your unique case.
+# =====================================================================
+bundle:
+  name: lakebase-files
+
+variables:
+  lakebase_project:
+    description: "The ID of your Lakebase project (Free Edition allows one). Find it in Lakebase Postgres > your project."
+    default: lakebase-files
+
+resources:
+  experiments:
+    echo_traces:
+      name: /Workspace/Users/${workspace.current_user.userName}/lakebase-files-echo-traces
+
+  apps:
+    detective_hq:
+      name: detective-hq
+      description: "The Lakebase Files · Detective HQ"
+      source_code_path: ./app
+      config:
+        command: ["python", "app.py"]
+        env:
+          - name: ENDPOINT_NAME
+            value: projects/${var.lakebase_project}/branches/production/endpoints/primary
+          - name: EXPERIMENT_ID
+            value: ${resources.experiments.echo_traces.id}
+      resources:
+        - name: echo-llm
+          serving_endpoint:
+            name: databricks-meta-llama-3-3-70b-instruct
+            permission: CAN_QUERY
+        - name: echo-embeddings
+          serving_endpoint:
+            name: databricks-gte-large-en
+            permission: CAN_QUERY
+        - name: echo-traces
+          experiment:
+            experiment_id: ${resources.experiments.echo_traces.id}
+            permission: CAN_EDIT
+        - name: lakebase
+          postgres:
+            branch: projects/${var.lakebase_project}/branches/production
+            database: projects/${var.lakebase_project}/branches/production/databases/databricks-postgres
+            permission: CAN_CONNECT_AND_CREATE
+
+  jobs:
+    start_case:
+      name: "The Lakebase Files · Start my case"
+      permissions:
+        - level: CAN_MANAGE_RUN       # lets Detective HQ start the case for the player
+          service_principal_name: ${resources.apps.detective_hq.service_principal_client_id}
+      parameters:
+        - name: username
+          default: ""
+      tasks:
+        - task_key: start_case
+          environment_key: default
+          spark_python_task:
+            python_file: ./src/start_case.py
+            parameters:
+              - ${var.lakebase_project}
+              - ${resources.apps.detective_hq.service_principal_client_id}
+              - ${resources.experiments.echo_traces.id}
+              - "{{job.parameters.username}}"
+              - ${workspace.file_path}/setup/01_setup_case.sql
+      environments:
+        - environment_key: default
+          spec:
+            client: "2"
+            dependencies: ["psycopg[binary]", "databricks-sdk>=0.81.0", "mlflow[databricks]>=3.1", "openai", "httpx"]
+
+targets:
+  free:
+    default: true

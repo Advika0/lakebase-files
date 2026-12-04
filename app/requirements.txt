@@ -1,0 +1,6 @@
+flask
+psycopg[binary]
+databricks-sdk>=0.81.0
+openai
+mlflow[databricks]>=3.1
+httpx
