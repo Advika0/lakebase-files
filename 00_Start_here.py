@@ -153,7 +153,9 @@ else:
 # MAGIC 1. In the file browser on the left, click **`databricks.yml`**, then **Open in bundle editor**.
 # MAGIC 2. Click the **Deployments** icon (🚀). In the **Deployments** pane, the target is **free**.
 # MAGIC 3. Click **Deploy**, then **Deploy** again to confirm. Watch the **Project output** at the bottom. It takes about 1 to 2 minutes.
-# MAGIC 4. When it finishes, go to **Compute → Apps → detective-hq**. If it isn't running, click **Start** (about 2 minutes).
-# MAGIC 5. Open the app, type your **Databricks Community username** and click **🔎 Start my case**.
+# MAGIC 4. In the **Bundle resources** pane, click **Run** (▶) next to **detective_hq**. This loads the app's code and starts it (about 2 minutes). When it's running, the button changes to **Stop**.
+# MAGIC 5. Open the app from **Compute → Apps → detective-hq**, type your **Databricks Community username** and click **🔎 Start my case**.
+# MAGIC
+# MAGIC > 💡 **Deploy vs Run:** **Deploy** creates or updates the game's setup (the app's settings, a job, an MLflow experiment). **Run** loads the app's code and starts it. While you play, you don't need either. If the app stops (Free Edition stops apps after 24 hours), just click **Run** again: your case is saved in Lakebase.
 # MAGIC
 # MAGIC Good luck, detective. Lakebase remembers. 🕵️
