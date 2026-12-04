@@ -1,0 +1,153 @@
+# Databricks notebook source
+# MAGIC %md
+# MAGIC # 🕵️ The Lakebase Files · Start here
+# MAGIC
+# MAGIC Welcome, detective! This notebook gets your workspace ready for **Case 001: The Prompt Injection**.
+# MAGIC
+# MAGIC Click **Run all** at the top. In about a minute it will:
+# MAGIC 1. check your workspace has what the game needs
+# MAGIC 2. find your **Lakebase project** (or create one if you don't have one yet)
+# MAGIC 3. write your project's ID into the game's settings file, `databricks.yml`
+# MAGIC
+# MAGIC Then you deploy the game with one click. Each step below explains what it does, so you learn a little about Databricks on the way.
+# MAGIC
+# MAGIC > 🧱 **What's a Lakebase project?** Lakebase is Databricks' Postgres database for apps and AI agents. A **project** is your database home: it holds your data and its **branches** (copies of your database you can work on safely). Free Edition gives you **one** project.
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Step 1 · Get the latest Databricks SDK
+# MAGIC The **Databricks SDK for Python** lets code talk to your workspace: list your Lakebase projects, check your apps, and more. Lakebase needs a recent version, so we install it first. (The Python process restarts afterwards, which is normal.)
+
+# COMMAND ----------
+
+# MAGIC %pip install --quiet --upgrade "databricks-sdk>=0.81.0"
+# MAGIC %restart_python
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Step 2 · Check your workspace
+# MAGIC The game uses two real AI models (one to understand meaning, one to power the ECHO agent) and one Databricks App. Free Edition allows **3 apps**, so we check you have room.
+
+# COMMAND ----------
+
+from databricks.sdk import WorkspaceClient
+
+w = WorkspaceClient()   # inside a notebook, this automatically signs in as you
+me = w.current_user.me().user_name
+print(f"👋 Hi {me}!\n")
+
+problems = []
+endpoints = {e.name for e in w.serving_endpoints.list()}
+for model, job in [("databricks-gte-large-en", "turns messages into embeddings (meaning search)"),
+                   ("databricks-meta-llama-3-3-70b-instruct", "powers the live ECHO agent")]:
+    if model in endpoints:
+        print(f"✅ AI model {model}: available ({job})")
+    else:
+        print(f"❌ AI model {model}: not found ({job})")
+        problems.append(f"The AI model {model} isn't available in this workspace.")
+
+apps = [a.name for a in w.apps.list()]
+if "detective-hq" in apps:
+    print(f"✅ Apps: detective-hq already exists, so the deploy will update it")
+elif len(apps) >= 3:
+    print(f"❌ Apps: you already have {len(apps)} apps ({', '.join(apps)}). Free Edition allows 3.")
+    problems.append("Delete one app (Compute → Apps) to make room for detective-hq, then run this notebook again.")
+else:
+    print(f"✅ Apps: {len(apps)} of 3 used, room for detective-hq")
+
+if problems:
+    print("\n⚠️ Please fix this first:\n- " + "\n- ".join(problems))
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Step 3 · Find (or create) your Lakebase project
+# MAGIC Every Lakebase project has a **project ID**, a short name like `lakebase-files`. The game needs it to connect Detective HQ to your database.
+# MAGIC
+# MAGIC > 💡 Don't confuse it with the long **UID** you see in the browser's address bar (like `fa7a051b-...`). That's a different identifier. This step finds the right one for you.
+# MAGIC
+# MAGIC If you have no project yet, this creates one called `lakebase-files`. That takes about a minute.
+
+# COMMAND ----------
+
+from databricks.sdk.service.postgres import Project, ProjectSpec
+
+projects = list(w.postgres.list_projects())
+if len(projects) > 1:
+    print("You have more than one Lakebase project. The game will use the first one below.")
+    print("To use another, change PROJECT_ID in the next cell and run from there.\n")
+
+if projects:
+    project = projects[0]
+    print(f"✅ Found your Lakebase project: {project.name.split('/')[-1]}")
+else:
+    print("You don't have a Lakebase project yet. Creating one called lakebase-files (about a minute)...")
+    project = None
+    for candidate in ["lakebase-files", "lakebase-files-2", "lakebase-files-3"]:
+        try:
+            project = w.postgres.create_project(project=Project(spec=ProjectSpec(display_name="The Lakebase Files")),
+                                                project_id=candidate).result()
+            break
+        except Exception as e:  # noqa: BLE001  (for example, a recently deleted project with the same ID)
+            print(f"   Couldn't use the ID {candidate}: {str(e)[:120]}")
+    if project is None:
+        raise RuntimeError("Couldn't create a Lakebase project. Create one in Lakebase Postgres, then run this notebook again.")
+    print(f"✅ Created your Lakebase project: {project.name.split('/')[-1]}")
+
+PROJECT_ID = project.name.split("/")[-1]
+print(f"\n🗂️ Project ID: {PROJECT_ID}   (UID: {project.uid})")
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Step 4 · Check your project's main branch
+# MAGIC Your case lives on the **production** branch, the main copy of your database. The game connects to its **primary endpoint** (the compute that runs your queries). Let's make sure both exist.
+
+# COMMAND ----------
+
+branches = {b.name.split("/")[-1] for b in w.postgres.list_branches(parent=f"projects/{PROJECT_ID}")}
+if "production" not in branches:
+    raise RuntimeError(f"Your project has no branch called 'production' (found: {', '.join(sorted(branches)) or 'none'}). "
+                       "The game expects the default production branch.")
+endpoints_ = {e.name.split("/")[-1] for e in w.postgres.list_endpoints(parent=f"projects/{PROJECT_ID}/branches/production")}
+if "primary" not in endpoints_:
+    raise RuntimeError(f"The production branch has no 'primary' endpoint (found: {', '.join(sorted(endpoints_)) or 'none'}).")
+print("✅ Branch production with its primary endpoint: ready")
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Step 5 · Save your project ID in the game's settings
+# MAGIC The game is a **bundle** (Declarative Automation Bundle): one settings file, `databricks.yml`, describes everything to create, the app, a job and an MLflow experiment. Open it later if you're curious!
+# MAGIC
+# MAGIC This step writes your project ID into that file, in this Git folder only. It doesn't change the game for anyone else.
+
+# COMMAND ----------
+
+import os, re
+
+notebook_path = dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
+settings_file = "/Workspace" + os.path.dirname(notebook_path) + "/databricks.yml"
+text = open(settings_file, encoding="utf-8").read()
+new_text, n = re.subn(r"(lakebase_project:\s*\n(?:\s+description:[^\n]*\n)?\s+default:\s*)\S+", rf"\g<1>{PROJECT_ID}", text, count=1)
+if n != 1:
+    raise RuntimeError("Couldn't find the lakebase_project setting in databricks.yml. Did the file change?")
+if new_text != text:
+    open(settings_file, "w", encoding="utf-8").write(new_text)
+    print(f"✅ databricks.yml now uses your project: {PROJECT_ID}")
+else:
+    print(f"✅ databricks.yml already uses your project: {PROJECT_ID}")
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Step 6 · Deploy the game (one click)
+# MAGIC 1. In the file browser on the left, click **`databricks.yml`**, then **Open in bundle editor**.
+# MAGIC 2. Click the **Deployments** icon (🚀). In the **Deployments** pane, the target is **free**.
+# MAGIC 3. Click **Deploy**, then **Deploy** again to confirm. Watch the **Project output** at the bottom. It takes about 1 to 2 minutes.
+# MAGIC 4. When it finishes, go to **Compute → Apps → detective-hq**. If it isn't running, click **Start** (about 2 minutes).
+# MAGIC 5. Open the app, type your **Databricks Community username** and click **🔎 Start my case**.
+# MAGIC
+# MAGIC Good luck, detective. Lakebase remembers. 🕵️
