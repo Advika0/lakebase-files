@@ -38,7 +38,16 @@ Open **`00_Start_here`** in the Git folder and click **Run all**. It:
 Every step explains what it does. You don't need to find any IDs or edit any files.
 
 ### 3. Deploy the game
-Click **`databricks.yml`** → **Open in bundle editor** → the **Deployments** icon (🚀) → target **free** → **Deploy** → **Deploy**. When it finishes, open **Compute** → **Apps** → **detective-hq** (click **Start** if it isn't running).
+1. Click **`databricks.yml`** → **Open in bundle editor** → the **Deployments** icon (🚀) → target **free** → **Deploy** → **Deploy**. This creates the app, the job and the MLflow experiment.
+2. In the **Bundle resources** pane, click **Run** (▶) next to **detective_hq**. This loads the app's code and starts it (about 2 minutes). When it's running, the button changes to **Stop**.
+3. Open the app from **Compute** → **Apps** → **detective-hq**.
+
+| When | What to do |
+|---|---|
+| First time | Run all in `00_Start_here` → Deploy → Run the app |
+| While playing | Nothing |
+| The app stopped (Free Edition stops apps after 24 hours) | Click Run (or Start in Compute → Apps). Your case is saved in Lakebase. |
+| The game was updated on GitHub | Pull in the Git folder → Deploy → Stop and Run the app |
 
 <details><summary>Prefer the command line? (Databricks CLI)</summary>
 
