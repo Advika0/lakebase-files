@@ -16,13 +16,19 @@
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 1 · Get the latest Databricks SDK
-# MAGIC The **Databricks SDK for Python** lets code talk to your workspace: list your Lakebase projects, check your apps, and more. Lakebase needs a recent version, so we install it first. (The Python process restarts afterwards, which is normal.)
+# MAGIC ## Step 1 · Check the Databricks SDK
+# MAGIC The **Databricks SDK for Python** lets code talk to your workspace: list your Lakebase projects, check your apps, and more. It comes pre-installed in Databricks notebooks. Lakebase needs version 0.81 or newer, so let's check.
 
 # COMMAND ----------
 
-# MAGIC %pip install --quiet --upgrade "databricks-sdk>=0.81.0"
-# MAGIC %restart_python
+import databricks.sdk
+version = databricks.sdk.version.__version__
+major, minor = (int(x) for x in version.split(".")[:2])
+if (major, minor) >= (0, 81):
+    print(f"✅ Databricks SDK {version}: ready")
+else:
+    print(f"❌ Databricks SDK {version} is too old for Lakebase. Run this in a new cell, then run this notebook again:")
+    print('   %pip install --upgrade "databricks-sdk>=0.81.0"')
 
 # COMMAND ----------
 
