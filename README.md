@@ -21,46 +21,32 @@ You write the SQL yourself in the Lakebase SQL Editor. Every query has a **📖 
 ## What you need
 
 - A **Databricks Free Edition** account (free): https://www.databricks.com/learn/free-edition
-- A **Lakebase project**. Free Edition allows one.
+- A **Lakebase project** is optional: the Start here notebook creates one if you don't have one (Free Edition allows one).
 - A free slot for one app (Free Edition allows 3 apps).
 
-## Set up (about 10 minutes, all in your browser)
+## Set up (3 steps, all in your browser)
 
-### 1. Add the game to your workspace
-In your Free Edition workspace: **Workspace** → **Create** → **Git folder** → paste this repository's URL (`https://github.com/Advika0/lakebase-files`) → **Create Git folder**.
+**1. Copy the game into your workspace**
+In Databricks, click **Workspace** in the left menu → **Create** (top right) → **Git folder** → paste `https://github.com/Advika0/lakebase-files` → **Create Git folder**.
 
-### 2. Run the "Start here" notebook
-Open **`00_Start_here`** in the Git folder and click **Run all**. It:
-- checks your workspace has what the game needs (the AI models, and room for one app)
-- finds your **Lakebase project**, or creates one if you don't have one yet
-- writes your project's ID into the game's settings file (`databricks.yml`)
+**2. Run the "Start here" notebook**
+Open **`00_Start_here`** in that folder and click **Run all**. The first time, it stops and shows a box called **Your Community username** at the top: type your username there and click **Run all** again. Then wait about **10 minutes**. Every step explains what it does and prints ✅ when it's done.
 
-Every step explains what it does. You don't need to find any IDs or edit any files.
+**3. Open Detective HQ**
+Click the **👉 Open Detective HQ** link at the end of the notebook. Your case is ready.
 
-### 3. Deploy the game
-1. Click **`databricks.yml`** → **Open in bundle editor** → the **Deployments** icon (🚀) → target **free** → **Deploy** → **Deploy**. This creates the app, the job and the MLflow experiment.
-2. In the **Bundle resources** pane, click **Run** (▶) next to **detective_hq**. This loads the app's code and starts it (about 2 minutes). When it's running, the button changes to **Stop**.
-3. Open the app from **Compute** → **Apps** → **detective-hq**.
+You don't need to install anything, find any IDs or edit any files. The notebook finds (or creates) your Lakebase project, creates the app, the job and the MLflow experiment, and builds your unique case.
 
-| When | What to do |
-|---|---|
-| First time | Run all in `00_Start_here` → Deploy → Run the app |
-| While playing | Nothing |
-| The app stopped (Free Edition stops apps after 24 hours) | Click Run (or Start in Compute → Apps). Your case is saved in Lakebase. |
-| The game was updated on GitHub | Pull in the Git folder → Deploy → Stop and Run the app |
+<details><summary>Prefer the command line? (Declarative Automation Bundles + Databricks CLI)</summary>
 
-<details><summary>Prefer the command line? (Databricks CLI)</summary>
-
+The same setup is also a bundle (`databricks.yml`):
 ```bash
 databricks auth login --host <your-workspace-url>
 databricks bundle deploy --var lakebase_project=<your-project-id>
 databricks bundle run detective_hq
 ```
-Your project ID is the short name (like `lakebase-files`), not the long UID in the browser's address bar. To see it: Lakebase Postgres → your project → **Settings** → **Resource name** shows `projects/<your-project-id>`.
+Then open the app and click **Start my case**. Your project ID is the short name (like `lakebase-files`), not the long UID in the browser's address bar: Lakebase Postgres → your project → **Settings** → **Resource name** shows `projects/<your-project-id>`.
 </details>
-
-### 4. Start your case
-Open the **detective-hq** app, type your **Databricks Community username** and click **🔎 Start my case**. Your unique case is ready in about 5 to 6 minutes. Then follow the case folder on the right of the evidence board.
 
 ## What gets created in your workspace
 
@@ -84,7 +70,7 @@ The app may only **read** your case, plus **add** the live ECHO's chats to its m
 
 ## Remove the game
 
-In the bundle editor's Deployments pane, choose destroy (or run `databricks bundle destroy`). This removes the app, the job and the experiment. It doesn't delete your Lakebase project. To remove the case data, run `DROP SCHEMA echo CASCADE; DROP SCHEMA echo_engine CASCADE;` in the Lakebase SQL Editor.
+Delete the app (**Compute → Apps → detective-hq → ⋮ → Delete**), the job (**Jobs & Pipelines → The Lakebase Files · Start my case → ⋮ → Delete**) and the experiment `lakebase-files-echo-traces` (or, if you used the CLI, run `databricks bundle destroy`). This doesn't delete your Lakebase project. To remove the case data, run `DROP SCHEMA echo CASCADE; DROP SCHEMA echo_engine CASCADE;` in the Lakebase SQL Editor.
 
 ## Built with
 Databricks Lakebase (Postgres, branching, Lakebase Search), Foundation Model APIs (`databricks-gte-large-en`, `databricks-meta-llama-3-3-70b-instruct`), MLflow 3 tracing, Databricks Apps and Declarative Automation Bundles.
