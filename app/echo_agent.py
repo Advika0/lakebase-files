@@ -161,9 +161,13 @@ def chat(connect, ai, session_id, account, text):
                         steps.append({"layer": 3, "ok": None if n == 0 else False, "text": "Privacy filter: OFF" + (f", {n} private item(s) sent!" if n else "")})
             history.append({"role": "assistant", "content": reply})
             root.set_outputs({"reply": reply})
+            meta = {"mlflow.trace.session": session_id, "mlflow.trace.user": account}
+            try:   # easy to find in MLflow: 'Group by session' + a readable preview
+                mlflow.update_current_trace(metadata=meta, request_preview=f"{session_id} · {account}: {text[:90]}", response_preview=reply[:120])
+            except TypeError:
+                mlflow.update_current_trace(metadata=meta)
+            _save(cur, session_id, account, text, reply, emb, lookups, ai)   # inside the trace, so it doesn't make a stray trace
             trace_id = root.trace_id
-
-        _save(cur, session_id, account, text, reply, emb, lookups, ai)
     return {"session_id": session_id, "reply": reply, "steps": steps, "trace_id": trace_id}
 
 

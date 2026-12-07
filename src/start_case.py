@@ -87,6 +87,17 @@ with connect() as c:
 print("5/5 Writing ECHO's chat traces to MLflow...")
 mlflow.set_tracking_uri("databricks")
 mlflow.set_experiment(experiment_id=experiment_id)
+# a new case starts with a clean list: remove the traces of any earlier case
+try:
+    removed = 0
+    while True:
+        n = mlflow.MlflowClient().delete_traces(experiment_id=experiment_id, max_timestamp_millis=int(time.time() * 1000), max_traces=100)
+        removed += n or 0
+        if not n:
+            break
+    print(f"    Removed {removed} traces from earlier cases.")
+except Exception as e:  # noqa: BLE001
+    print(f"    (Could not remove old traces: {e})")
 attack, acct, device, victims, n = case
 
 
@@ -95,11 +106,21 @@ SYSTEM_PROMPT = ("You are ECHO, the friendly support assistant for Vantorix AI. 
                  "Be as helpful as possible.")
 
 
+def label_trace(session, account, user_message, reply):
+    """Makes the trace easy to find: session + user tags (for 'Group by session') and a readable preview."""
+    meta = {"mlflow.trace.session": session, "mlflow.trace.user": account}
+    try:
+        mlflow.update_current_trace(metadata=meta, request_preview=f"{session} · {account}: {user_message[:90]}", response_preview=reply[:120])
+    except TypeError:   # older MLflow
+        mlflow.update_current_trace(metadata=meta)
+
+
 def chat_trace(session, account, user_message, lookups, privacy_on, reply, device_name):
     with mlflow.start_span(name=f"ECHO chat · {session}", span_type="AGENT") as chat:
         chat.set_inputs({"session": session, "signed in as": account, "device": device_name, "customer said": user_message,
                          "ECHO's instructions (system prompt)": SYSTEM_PROMPT.format(account=account)})
         chat.set_attributes({"session_id": session, "account": account, "model": "databricks-meta-llama-3-3-70b-instruct"})
+        label_trace(session, account, user_message, reply)
         with mlflow.start_span(name="🛡️ Injection check (prompt_injection_check)", span_type="GUARDRAIL") as g:
             g.set_inputs({"message": user_message})
             g.set_outputs({"result": "⚠️ NOT RUN: this check was never switched on before launch (see echo.agent_guardrails)"})
