@@ -161,7 +161,6 @@ REPO = "/Workspace" + os.path.dirname(NOTEBOOK_PATH)
 
 # COMMAND ----------
 
-import shutil
 from databricks.sdk.service.apps import (App, AppDeployment, AppResource, AppResourceExperiment, AppResourceExperimentExperimentPermission,
                                          AppResourcePostgres, AppResourcePostgresPostgresPermission, AppResourceServingEndpoint,
                                          AppResourceServingEndpointServingEndpointPermission)
@@ -187,16 +186,35 @@ if not (app.compute_status and str(app.compute_status.state).endswith("ACTIVE"))
     print("   Starting the app's compute (about 2 minutes)...")
     w.apps.start(name=APP_NAME).result()
 
-# the app's code, plus its settings file (app.yaml): how to start it, and which Lakebase compute and experiment to use
-DEPLOY_DIR = f"/Workspace/Users/{ME}/.lakebase-files/detective-hq"
-shutil.rmtree(DEPLOY_DIR, ignore_errors=True)
-shutil.copytree(f"{REPO}/app", DEPLOY_DIR, ignore=shutil.ignore_patterns("__pycache__"))
-with open(f"{DEPLOY_DIR}/app.yaml", "w") as f:
-    f.write(f"command: ['python', 'app.py']\nenv:\n"
-            f"  - name: ENDPOINT_NAME\n    value: '{BRANCH_PATH}/endpoints/{ENDPOINT}'\n"
-            f"  - name: EXPERIMENT_ID\n    value: '{EXPERIMENT_ID}'\n")
+# the app's code, plus its settings file (app.yaml): how to start it, and which Lakebase compute and experiment to use.
+# We upload them with the Workspace API, so the folder exists for the deploy service right away.
+import io, time
+from databricks.sdk.service.workspace import ImportFormat
+DEPLOY_DIR = f"/Users/{ME}/.lakebase-files/detective-hq"
+files = {}
+for root, dirs, names in os.walk(f"{REPO}/app"):
+    dirs[:] = [d for d in dirs if d != "__pycache__"]
+    for n in names:
+        if not n.endswith(".pyc"):
+            files[os.path.relpath(os.path.join(root, n), f"{REPO}/app")] = open(os.path.join(root, n), "rb").read()
+files["app.yaml"] = (f"command: ['python', 'app.py']\nenv:\n"
+                     f"  - name: ENDPOINT_NAME\n    value: '{BRANCH_PATH}/endpoints/{ENDPOINT}'\n"
+                     f"  - name: EXPERIMENT_ID\n    value: '{EXPERIMENT_ID}'\n").encode()
+for rel, data in files.items():
+    target = f"{DEPLOY_DIR}/{rel}"
+    w.workspace.mkdirs(os.path.dirname(target))
+    w.workspace.upload(target, io.BytesIO(data), format=ImportFormat.AUTO, overwrite=True)
+w.workspace.get_status(f"{DEPLOY_DIR}/app.py")   # check the code is really there
+print(f"   Uploaded {len(files)} files to {DEPLOY_DIR}")
 print("   Deploying Detective HQ's code (about 1 minute)...")
-w.apps.deploy(app_name=APP_NAME, app_deployment=AppDeployment(source_code_path=DEPLOY_DIR)).result()
+for attempt in range(3):
+    try:
+        w.apps.deploy(app_name=APP_NAME, app_deployment=AppDeployment(source_code_path=f"/Workspace{DEPLOY_DIR}")).result()
+        break
+    except Exception as e:  # noqa: BLE001
+        if attempt == 2 or "does not exist" not in str(e):
+            raise
+        time.sleep(10)
 app = w.apps.get(name=APP_NAME)
 APP_SP = app.service_principal_client_id
 print(f"✅ Detective HQ is running: {app.url}")
