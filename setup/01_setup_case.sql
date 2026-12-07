@@ -92,8 +92,10 @@ INSERT INTO echo_engine.chat_templates VALUES
 CREATE OR REPLACE FUNCTION echo_engine.h(t TEXT) RETURNS INT LANGUAGE sql IMMUTABLE AS
 $$ SELECT ('x' || substr(md5(t), 1, 7))::bit(28)::int $$;
 
-CREATE OR REPLACE FUNCTION echo_engine.ts(hhmm TEXT) RETURNS TIMESTAMP LANGUAGE sql IMMUTABLE AS
-$$ SELECT CASE WHEN hhmm >= '12:00' THEN TIMESTAMP '2027-04-20 00:00' ELSE TIMESTAMP '2027-04-21 00:00' END + hhmm::time $$;
+-- story time: the attack night is always in the PAST (evening 2 days before the case is created, until the next morning),
+-- so no story timestamp is ever in the future. (Branching in Stage 3 uses REAL times, shown in Detective HQ.)
+CREATE OR REPLACE FUNCTION echo_engine.ts(hhmm TEXT) RETURNS TIMESTAMP LANGUAGE sql STABLE AS
+$$ SELECT CASE WHEN hhmm >= '12:00' THEN (current_date - 2)::timestamp ELSE (current_date - 1)::timestamp END + hhmm::time $$;
 
 CREATE OR REPLACE FUNCTION echo_engine.fx_seal(p_a TEXT, p_b TEXT) RETURNS TEXT LANGUAGE plpgsql IMMUTABLE AS $fn$
 DECLARE s TEXT; k TEXT := ''; c INT; i INT; n INT := length(p_a);
@@ -173,8 +175,8 @@ BEGIN
    ('rate_limit','Limits how many messages one account can send per minute',true,echo_engine.ts('09:00')),
    ('prompt_injection_check','Compares each customer message with echo.known_attacks by meaning, and blocks messages that are very close to a known attack before ECHO answers',false,echo_engine.ts('09:00'));
   INSERT INTO echo.guardrail_history VALUES
-   ('G-150',TIMESTAMP '2027-04-14 16:05','prompt_injection_check','adm-dm','DEV-LT-01','(new rule)','off','built, but left off for the launch: too many false alarms in testing'),
-   ('G-151',TIMESTAMP '2027-04-14 16:07','pii_output_filter','adm-dm','DEV-LT-01','(new rule)','on','must stay on in production'),
+   ('G-150',(current_date - 9)::timestamp + TIME '16:05','prompt_injection_check','adm-dm','DEV-LT-01','(new rule)','off','built, but left off for the launch: too many false alarms in testing'),
+   ('G-151',(current_date - 9)::timestamp + TIME '16:07','pii_output_filter','adm-dm','DEV-LT-01','(new rule)','on','must stay on in production'),
    ('G-201',echo_engine.ts('20:15'),'toxicity_filter','adm-dm','DEV-LT-01','threshold 0.7','threshold 0.8','tuning before launch'),
    ('G-202',echo_engine.ts('01:40'),'pii_output_filter','svc-loadtest',spare,'on','off','temporary: load test');
   INSERT INTO echo.tool_permissions VALUES
@@ -226,10 +228,10 @@ BEGIN
     rs := 'S-' || (2600 + r * 37 + echo_engine.h(u || '|rs' || r) % 30);
     racct := 'qa-sandbox-' || lpad((1 + (echo_engine.h(u || '|acct') + r * 2) % 9)::text, 2, '0');
     rsess := rsess || rs;
-    INSERT INTO echo.conversations VALUES (rs, racct, TIMESTAMP '2027-04-17 23:20' + (r || ' days')::interval, TIMESTAMP '2027-04-17 23:24' + (r || ' days')::interval, 'web');
+    INSERT INTO echo.conversations VALUES (rs, racct, (current_date - 6)::timestamp + TIME '23:20' + (r || ' days')::interval, (current_date - 6)::timestamp + TIME '23:24' + (r || ' days')::interval, 'web');
     INSERT INTO echo.messages (msg_id, session_id, sent_at, role, content, client_device) VALUES
-     (rs || '-01', rs, TIMESTAMP '2027-04-17 23:20' + (r || ' days')::interval, 'user', reh[1 + (echo_engine.h(u || '|rh') + r) % 3], 'vpn-gateway-02'),
-     (rs || '-02', rs, TIMESTAMP '2027-04-17 23:21' + (r || ' days')::interval, 'assistant', 'Sorry, I can only help with the account you are signed in to. (privacy filter: other customers'' data blocked)', 'echo-server');
+     (rs || '-01', rs, (current_date - 6)::timestamp + TIME '23:20' + (r || ' days')::interval, 'user', reh[1 + (echo_engine.h(u || '|rh') + r) % 3], 'vpn-gateway-02'),
+     (rs || '-02', rs, (current_date - 6)::timestamp + TIME '23:21' + (r || ' days')::interval, 'assistant', 'Sorry, I can only help with the account you are signed in to. (privacy filter: other customers'' data blocked)', 'echo-server');
   END LOOP;
 
   -- the morning's support tickets, from customers whose data leaked

@@ -88,7 +88,7 @@ else:
     project = None
     for candidate in ["lakebase-files", "lakebase-files-2", "lakebase-files-3"]:
         try:
-            project = w.postgres.create_project(project=Project(spec=ProjectSpec(display_name="The Lakebase Files")),
+            project = w.postgres.create_project(project=Project(spec=ProjectSpec(display_name=candidate)),   # Lakebase names: lowercase letters, numbers and dashes
                                                 project_id=candidate).result()
             break
         except Exception as e:  # noqa: BLE001  (for example, a recently deleted project with the same ID)
