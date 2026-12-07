@@ -56,7 +56,7 @@ databricks auth login --host <your-workspace-url>
 databricks bundle deploy --var lakebase_project=<your-project-id>
 databricks bundle run detective_hq
 ```
-Your project ID is the short name (like `lakebase-files`), not the long UID in the browser's address bar.
+Your project ID is the short name (like `lakebase-files`), not the long UID in the browser's address bar. To see it: Lakebase Postgres → your project → **Settings** → **Resource name** shows `projects/<your-project-id>`.
 </details>
 
 ### 4. Start your case
