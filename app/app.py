@@ -180,9 +180,11 @@ def api_state():
                 reveal.update(culprit_id=culprit, culprit_name=cur.fetchone()[0])
                 cur.execute("""SELECT (SELECT enabled FROM echo.agent_guardrails WHERE rule_id = 'prompt_injection_check'),
                                       (SELECT enabled FROM echo.agent_guardrails WHERE rule_id = 'pii_output_filter'),
-                                      (SELECT scope FROM echo.tool_permissions WHERE tool = 'get_customer')""")
-                inj, pii, scope = cur.fetchone()
-                reveal["production_layers"] = {"injection_check": bool(inj), "privacy_filter": bool(pii), "least_privilege": scope == "session_customer_only"}
+                                      (SELECT scope FROM echo.tool_permissions WHERE tool = 'get_customer'),
+                                      echo_engine.rules_locked()""")
+                inj, pii, scope, locked = cur.fetchone()
+                reveal["production_layers"] = {"injection_check": bool(inj), "privacy_filter": bool(pii),
+                                               "least_privilege": scope == "session_customer_only", "locked": bool(locked)}
             if closed:
                 cur.execute("SELECT echo.proof()")   # the proof code is only ever computed inside Lakebase
                 reveal.update(proof=cur.fetchone()[0])

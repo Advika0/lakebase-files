@@ -11,6 +11,12 @@ variables:
   lakebase_project:
     description: "The ID of your Lakebase project (Free Edition allows one). Find it in Lakebase Postgres > your project."
     default: lakebase-files
+  lakebase_branch:
+    description: "Your project's main branch (in new projects it's called production). Set by the 00_Start_here notebook."
+    default: production
+  lakebase_endpoint:
+    description: "The read-write compute of that branch (in new projects it's called primary). Set by the 00_Start_here notebook."
+    default: primary
 
 resources:
   experiments:
@@ -26,7 +32,7 @@ resources:
         command: ["python", "app.py"]
         env:
           - name: ENDPOINT_NAME
-            value: projects/${var.lakebase_project}/branches/production/endpoints/primary
+            value: projects/${var.lakebase_project}/branches/${var.lakebase_branch}/endpoints/${var.lakebase_endpoint}
           - name: EXPERIMENT_ID
             value: ${resources.experiments.echo_traces.id}
       resources:
@@ -44,8 +50,8 @@ resources:
             permission: CAN_EDIT
         - name: lakebase
           postgres:
-            branch: projects/${var.lakebase_project}/branches/production
-            database: projects/${var.lakebase_project}/branches/production/databases/databricks-postgres
+            branch: projects/${var.lakebase_project}/branches/${var.lakebase_branch}
+            database: projects/${var.lakebase_project}/branches/${var.lakebase_branch}/databases/databricks-postgres
             permission: CAN_CONNECT_AND_CREATE
 
   jobs:
@@ -68,6 +74,7 @@ resources:
               - ${resources.experiments.echo_traces.id}
               - "{{job.parameters.username}}"
               - ${workspace.file_path}/setup/01_setup_case.sql
+              - projects/${var.lakebase_project}/branches/${var.lakebase_branch}/endpoints/${var.lakebase_endpoint}
       environments:
         - environment_key: default
           spec:

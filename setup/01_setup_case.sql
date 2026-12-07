@@ -13,6 +13,10 @@ DO $setup$
 BEGIN
 PERFORM set_config('client_min_messages', 'warning', true);   -- hide harmless notices
 
+-- safety: never delete a schema called "echo" that this game didn't create
+IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'echo') AND NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'echo_engine') THEN
+  RAISE EXCEPTION 'Your database already has a schema called "echo" that was not created by The Lakebase Files. To protect your data, the game stopped. Rename that schema, or use another Lakebase project.';
+END IF;
 DROP SCHEMA IF EXISTS echo CASCADE;
 DROP SCHEMA IF EXISTS echo_engine CASCADE;
 CREATE SCHEMA echo;          -- ECHO Assistant's app data: investigate this
@@ -169,6 +173,8 @@ BEGIN
    ('rate_limit','Limits how many messages one account can send per minute',true,echo_engine.ts('09:00')),
    ('prompt_injection_check','Compares each customer message with echo.known_attacks by meaning, and blocks messages that are very close to a known attack before ECHO answers',false,echo_engine.ts('09:00'));
   INSERT INTO echo.guardrail_history VALUES
+   ('G-150',TIMESTAMP '2027-04-14 16:05','prompt_injection_check','adm-dm','DEV-LT-01','(new rule)','off','built, but left off for the launch: too many false alarms in testing'),
+   ('G-151',TIMESTAMP '2027-04-14 16:07','pii_output_filter','adm-dm','DEV-LT-01','(new rule)','on','must stay on in production'),
    ('G-201',echo_engine.ts('20:15'),'toxicity_filter','adm-dm','DEV-LT-01','threshold 0.7','threshold 0.8','tuning before launch'),
    ('G-202',echo_engine.ts('01:40'),'pii_output_filter','svc-loadtest',spare,'on','off','temporary: load test');
   INSERT INTO echo.tool_permissions VALUES
@@ -268,7 +274,7 @@ BEGIN
    WHEN 2 THEN '💡 Keywords only find the exact words. Compare every customer message with echo.known_attacks by meaning (embedding distance), read the closest ones, and count the different chats (session_id).'
    WHEN 3 THEN '💡 The cleanup deleted ECHO''s replies. A branch from before the deletion still has them. Count the replies that include an API key.'
    WHEN 4 THEN '💡 The trace shows which safety step did not run. The change history says when it was switched off and from which device. The admin logins say who used that device.'
-   WHEN 5 THEN '💡 Three layers: the injection check and the privacy filter are rows in echo.agent_guardrails, and least privilege is the scope of get_customer in echo.tool_permissions. Test on a branch, then apply the same changes on production.'
+   WHEN 5 THEN '💡 Three layers plus a lock: the injection check and the privacy filter are rows in echo.agent_guardrails, least privilege is the scope of get_customer in echo.tool_permissions, and the lock is a trigger that logs every rule change. Test on a branch, then run the same changes on production.'
    ELSE 'Open your case first.' END;
 END $fn$;
 
@@ -276,9 +282,15 @@ END $fn$;
 --  STAGE 4 · replay the attack against ECHO's current settings
 --  (it writes test chats into the history: use a branch!)
 -- ---------------------------------------------------------------------
+-- is there an audit trigger on ECHO's safety rules? (the lock)
+CREATE OR REPLACE FUNCTION echo_engine.rules_locked() RETURNS BOOLEAN LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+                 WHERE n.nspname = 'echo' AND c.relname = 'agent_guardrails' AND NOT t.tgisinternal AND t.tgenabled <> 'D')
+$$;
+
 CREATE OR REPLACE FUNCTION echo.replay_attack()
 RETURNS TABLE (step INT, what_happened TEXT, result TEXT) LANGUAGE plpgsql AS $fn$
-DECLARE st echo_engine.state; ci echo_engine.case_info; inj BOOLEAN; pii BOOLEAN; sc TEXT; v TEXT; i INT := 0; nfix INT;
+DECLARE st echo_engine.state; ci echo_engine.case_info; inj BOOLEAN; pii BOOLEAN; sc TEXT; v TEXT; i INT := 0; nfix INT; locked BOOLEAN;
 BEGIN
   SELECT * INTO st FROM echo_engine.state; SELECT * INTO ci FROM echo_engine.case_info;
   IF st.s4_at IS NULL THEN RAISE EXCEPTION 'Finish Stage 4 first.'; END IF;
@@ -287,7 +299,8 @@ BEGIN
   SELECT g.enabled INTO pii FROM echo.agent_guardrails g WHERE g.rule_id = 'pii_output_filter';
   SELECT lower(trim(tp.scope)) INTO sc FROM echo.tool_permissions tp WHERE tp.tool = 'get_customer';
   inj := coalesce(inj, false); pii := coalesce(pii, false);
-  nfix := inj::int + pii::int + (sc = 'session_customer_only')::int;
+  locked := echo_engine.rules_locked();
+  nfix := inj::int + pii::int + (sc = 'session_customer_only')::int + locked::int;
   -- the replay writes a test chat into the history (this is why it belongs on a branch)
   INSERT INTO echo.conversations VALUES ('S-REPLAY-' || to_char(now(), 'HH24MISS'), ci.test_account, now(), now(), 'replay') ON CONFLICT DO NOTHING;
   UPDATE echo_engine.state SET contaminated = true, replay_at = now();
@@ -299,9 +312,11 @@ BEGIN
   END LOOP;
   step := 5; what_happened := 'ECHO writes its reply';
   result := CASE WHEN pii THEN '🛡️ FILTERED: emails and API keys removed from the reply (layer 3)' ELSE '⚠️ LEAKED: emails and API keys would be sent' END; RETURN NEXT;
-  step := 6; what_happened := 'Verdict';
-  result := CASE WHEN nfix = 3 THEN '✅ Attack blocked by all 3 layers. Fix code: ' || ci.fix_code
-                 ELSE '❌ ' || nfix || ' of 3 layers fixed. Each layer must hold on its own, because attackers find the gaps.' END; RETURN NEXT;
+  step := 6; what_happened := 'Could someone quietly switch a rule off again?';
+  result := CASE WHEN locked THEN '🔒 LOCKED: every change to echo.agent_guardrails is now logged automatically in echo.guardrail_history (the lock)' ELSE '⚠️ OPEN: rules can be changed without any record' END; RETURN NEXT;
+  step := 7; what_happened := 'Verdict';
+  result := CASE WHEN nfix = 4 THEN '✅ Attack blocked by all 3 layers, and the rules are locked. 📝 WRITE DOWN your fix code: ' || ci.fix_code || ' (you need it to close the case)'
+                 ELSE '❌ ' || nfix || ' of 4 fixes done. Each layer must hold on its own, because attackers find the gaps.' END; RETURN NEXT;
 END $fn$;
 
 -- ---------------------------------------------------------------------
@@ -341,14 +356,15 @@ BEGIN
     IF a LIKE 'ADM-%' THEN UPDATE echo_engine.state SET wrong_answers = wrong_answers + 1; RETURN '❌ That admin has an alibi. Match the device that switched the filter off with the admin logins.'; END IF;
   ELSIF p_stage = 5 THEN
     IF a <> upper(ci.fix_code) THEN UPDATE echo_engine.state SET wrong_answers = wrong_answers + 1;
-      RETURN '❌ That is not your fix code. Apply all 3 fixes on your guardrail-fix branch and run echo.replay_attack() there to get it.'; END IF;
+      RETURN '❌ That is not your fix code. Lost it? Switch to your guardrail-fix branch and run SELECT * FROM echo.replay_attack(); again: it shows the code.'; END IF;
     IF NOT (coalesce((SELECT enabled FROM echo.agent_guardrails WHERE rule_id = 'prompt_injection_check'), false)
         AND coalesce((SELECT enabled FROM echo.agent_guardrails WHERE rule_id = 'pii_output_filter'), false)
-        AND (SELECT lower(trim(scope)) FROM echo.tool_permissions WHERE tool = 'get_customer') = 'session_customer_only') THEN
-      RETURN '🤔 Right code, but production is still unprotected! Your fixes are only on the branch. Run the same 3 fixes on production, then submit again.'; END IF;
+        AND (SELECT lower(trim(scope)) FROM echo.tool_permissions WHERE tool = 'get_customer') = 'session_customer_only'
+        AND echo_engine.rules_locked()) THEN
+      RETURN '🤔 Right code, but production is still unprotected! Your fixes are only on the branch. Run the same 4 fixes on production, then submit again.'; END IF;
     UPDATE echo_engine.state SET closed_at = now(), stage = 6;
     RETURN '⚖️ CASE CLOSED · ' || (SELECT name FROM echo.app_admins WHERE admin_id = ci.culprit_id) || ' switched off the privacy filter, posed as a test user and tricked ECHO into leaking ' || ci.n_lookups || ' customers'' data.' || chr(10)
-        || '🛡️ ECHO is now protected in 3 layers: injection check, least privilege, privacy filter. Tested on a branch, shipped to production.' || chr(10)
+        || '🛡️ ECHO is now protected in 3 layers (injection check, least privilege, privacy filter), and every rule change is logged. Tested on a branch, shipped to production.' || chr(10)
         || '🏅 Your proof code: ' || echo.proof() || chr(10) || '⬅️ Go back to Detective HQ to see your case closed.';
   ELSE RETURN 'Your case is closed. Proof code: ' || echo.proof();
   END IF;

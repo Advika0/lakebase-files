@@ -22,7 +22,7 @@ if not username or username.startswith("{{"):
     sys.exit("Please run the job with your Community username, for example: username = data_detective")
 
 w = WorkspaceClient()
-endpoint = f"projects/{project}/branches/production/endpoints/primary"
+endpoint = sys.argv[6] if len(sys.argv) > 6 else f"projects/{project}/branches/production/endpoints/primary"
 host = w.postgres.get_endpoint(name=endpoint).status.hosts.host
 me = w.current_user.me().user_name
 

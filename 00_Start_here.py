@@ -108,27 +108,39 @@ print(f"\n🗂️ Project ID: {PROJECT_ID}   (UID: {project.uid})")
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 4 · Check your project's main branch
-# MAGIC Your case lives on the **production** branch, the main copy of your database. The game connects to its **primary endpoint** (the compute that runs your queries). Let's make sure both exist.
+# MAGIC ## Step 4 · Find your project's main branch
+# MAGIC Your case will live on your project's **main branch** (in new projects it's called **production**), in two new schemas (folders) of its own: `echo` and `echo_engine`. The game **doesn't touch** your other schemas, tables or branches.
+# MAGIC
+# MAGIC The game connects to that branch's **read-write compute** (the endpoint that runs your queries). This step finds both, whatever they're called.
 
 # COMMAND ----------
 
-branches = {b.name.split("/")[-1] for b in w.postgres.list_branches(parent=f"projects/{PROJECT_ID}")}
-if "production" not in branches:
-    raise RuntimeError(f"Your project has no branch called 'production' (found: {', '.join(sorted(branches)) or 'none'}). "
-                       "The game expects the default production branch.")
-endpoints_ = {e.name.split("/")[-1] for e in w.postgres.list_endpoints(parent=f"projects/{PROJECT_ID}/branches/production")}
-if "primary" not in endpoints_:
-    raise RuntimeError(f"The production branch has no 'primary' endpoint (found: {', '.join(sorted(endpoints_)) or 'none'}).")
-print("✅ Branch production with its primary endpoint: ready")
+branches = list(w.postgres.list_branches(parent=f"projects/{PROJECT_ID}"))
+main = next((b for b in branches if b.status and b.status.default), None) or next((b for b in branches if b.name.endswith("/production")), None)
+if main is None:
+    raise RuntimeError("Couldn't find your project's main branch. Open your project in Lakebase and check it has a default branch.")
+BRANCH = main.name.split("/")[-1]
+rw = [e for e in w.postgres.list_endpoints(parent=main.name)
+      if e.status and str(e.status.endpoint_type).endswith("READ_WRITE")]
+if not rw:
+    raise RuntimeError(f"The branch {BRANCH} has no read-write compute. Add one in Lakebase (branch → Computes), then run this notebook again.")
+ENDPOINT = rw[0].name.split("/")[-1]
+others = sorted(b.name.split("/")[-1] for b in branches if b.name != main.name)
+print(f"✅ Main branch: {BRANCH}   (read-write compute: {ENDPOINT})")
+if others:
+    print(f"   Your other branches stay untouched: {', '.join(others)}")
+if BRANCH != "production":
+    print(f"\n💡 Your main branch is called '{BRANCH}'. Whenever the game says 'production', use '{BRANCH}'.")
 
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 5 · Save your project ID in the game's settings
+# MAGIC ## Step 5 · Save your project's details in the game's settings
 # MAGIC The game is a **bundle** (Declarative Automation Bundle): one settings file, `databricks.yml`, describes everything to create, the app, a job and an MLflow experiment. Open it later if you're curious!
 # MAGIC
-# MAGIC This step writes your project ID into that file, in this Git folder only. It doesn't change the game for anyone else.
+# MAGIC This step writes your project ID, branch and compute into that file, in this Git folder only. It doesn't change the game for anyone else.
+# MAGIC
+# MAGIC > ⚠️ **Heads-up for Stage 2:** the game asks you to switch on **Lakebase Search** in your project's Settings. It can't be switched off again for that project, and it restarts your project's database for a few seconds. If other apps use this project, they'll briefly disconnect.
 
 # COMMAND ----------
 
@@ -137,14 +149,14 @@ import os, re
 notebook_path = dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
 settings_file = "/Workspace" + os.path.dirname(notebook_path) + "/databricks.yml"
 text = open(settings_file, encoding="utf-8").read()
-new_text, n = re.subn(r"(lakebase_project:\s*\n(?:\s+description:[^\n]*\n)?\s+default:\s*)\S+", rf"\g<1>{PROJECT_ID}", text, count=1)
-if n != 1:
-    raise RuntimeError("Couldn't find the lakebase_project setting in databricks.yml. Did the file change?")
+new_text = text
+for var, value in [("lakebase_project", PROJECT_ID), ("lakebase_branch", BRANCH), ("lakebase_endpoint", ENDPOINT)]:
+    new_text, n = re.subn(rf"({var}:\s*\n(?:\s+description:[^\n]*\n)?\s+default:\s*)\S+", rf"\g<1>{value}", new_text, count=1)
+    if n != 1:
+        raise RuntimeError(f"Couldn't find the {var} setting in databricks.yml. Did the file change?")
 if new_text != text:
     open(settings_file, "w", encoding="utf-8").write(new_text)
-    print(f"✅ databricks.yml now uses your project: {PROJECT_ID}")
-else:
-    print(f"✅ databricks.yml already uses your project: {PROJECT_ID}")
+print(f"✅ databricks.yml now uses project {PROJECT_ID}, branch {BRANCH}, compute {ENDPOINT}")
 
 # COMMAND ----------
 
