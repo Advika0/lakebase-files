@@ -2,14 +2,14 @@
 # MAGIC %md
 # MAGIC # 🕵️ The Lakebase Files · Start here
 # MAGIC
-# MAGIC Welcome, detective! This one notebook sets up **everything** for **Case 001: The Prompt Injection**, and opens your case.
+# MAGIC Welcome, detective! This one notebook sets up **everything** for **Case 001: The Prompt Injection**.
 # MAGIC
 # MAGIC ### What to do
 # MAGIC 1. Click **Run all** at the top of this page.
-# MAGIC 2. The first time, it stops and shows a box called **Your Community username** at the top of the notebook. Type your username there, then click **Run all** again.
-# MAGIC 3. Wait about **10 minutes** (grab a coffee ☕). Every step prints ✅ when it's done. At the end, click the **link to Detective HQ**.
+# MAGIC 2. Wait about **5 minutes** (grab a coffee ☕). Every step prints ✅ when it's done.
+# MAGIC 3. At the end, click **👉 Open Detective HQ**, type your Community username and click **🔎 Start my case**.
 # MAGIC
-# MAGIC That's it. You don't need to install anything, find any IDs or edit any files.
+# MAGIC That's it. You don't need to install anything, type anything here, find any IDs or edit any files.
 # MAGIC
 # MAGIC > 🧱 **What gets created?** A Lakebase database project (if you don't have one), an MLflow experiment, a Databricks App called **detective-hq** and a job called **The Lakebase Files · Start my case**. Each step below explains what it does and why, so you learn a little about Databricks on the way.
 
@@ -33,29 +33,7 @@ else:
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 1 · Your username
-# MAGIC Your **Databricks Community username** decides your culprit, your clues and your numbers, so every detective gets a different case.
-
-# COMMAND ----------
-
-dbutils.widgets.text("username", "", "Your Community username")
-dbutils.widgets.dropdown("new_case", "Yes", ["Yes", "No"], "Start a new case?")
-USERNAME = dbutils.widgets.get("username").strip()
-NEW_CASE = dbutils.widgets.get("new_case") == "Yes"
-
-import re
-if not re.fullmatch(r"[A-Za-z0-9_.\-]{2,40}", USERNAME):
-    dbutils.notebook.exit("👆 Type your Community username in the box 'Your Community username' at the top of this notebook "
-                          "(2 to 40 letters, numbers, dots, dashes or underscores), then click Run all again.")
-print(f"✅ Detective: {USERNAME}")
-print("   Start a new case: " + ("yes" if NEW_CASE else "no, keep my current case"))
-if NEW_CASE:
-    print("   (Running this notebook again later? Set 'Start a new case?' to No, or it replaces your case and your progress.)")
-
-# COMMAND ----------
-
-# MAGIC %md
-# MAGIC ## Step 2 · Check your workspace
+# MAGIC ## Step 1 · Check your workspace
 # MAGIC We use the SDK to check that you have the two AI models the game uses, and room for one more app (Free Edition allows **3 apps**).
 
 # COMMAND ----------
@@ -66,6 +44,7 @@ from databricks.sdk import WorkspaceClient
 if tuple(int(x) for x in databricks.sdk.version.__version__.split(".")[:2]) < (0, 81):
     raise RuntimeError("The Databricks SDK is still too old. Run the Step 0 cell again, then Run all.")
 
+dbutils.widgets.removeAll()   # (clears input boxes left over from older versions of this notebook)
 w = WorkspaceClient()   # inside a notebook, this signs in as you automatically
 ME = w.current_user.me().user_name
 LLM, EMBEDDER = "databricks-meta-llama-3-3-70b-instruct", "databricks-gte-large-en"
@@ -89,7 +68,7 @@ else:
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 3 · Find (or create) your Lakebase project
+# MAGIC ## Step 2 · Find (or create) your Lakebase project
 # MAGIC **Lakebase** is Databricks' Postgres database for apps and AI agents. A **project** is your database home. Free Edition gives you **one**. If you already have one, the game uses it and adds its data in two new schemas (folders), `echo` and `echo_engine`, without touching anything else.
 # MAGIC
 # MAGIC > 💡 A project has a short **project ID** (like `lakebase-files`). It's different from the long **UID** in your browser's address bar.
@@ -123,7 +102,7 @@ print(f"   Project ID: {PROJECT_ID}   (UID: {project.uid})")
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 4 · Find your project's main branch
+# MAGIC ## Step 3 · Find your project's main branch
 # MAGIC A **branch** is a full copy of your database that you can work on safely. Your case lives on the project's **main branch** (in new projects it's called **production**). The game connects to that branch's **read-write compute**, the engine that runs your queries.
 
 # COMMAND ----------
@@ -150,7 +129,7 @@ print("\n⚠️ Heads-up for Stage 2: the game asks you to switch on Lakebase Se
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 5 · Create the MLflow experiment
+# MAGIC ## Step 4 · Create the MLflow experiment
 # MAGIC **MLflow** records what an AI agent does, step by step, as **traces**. The game's AI agent, ECHO, writes its traces into this experiment. You'll investigate them in Stage 4.
 
 # COMMAND ----------
@@ -172,7 +151,7 @@ REPO = "/Workspace" + os.path.dirname(NOTEBOOK_PATH)
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 6 · Create Detective HQ (a Databricks App)
+# MAGIC ## Step 5 · Create Detective HQ (a Databricks App)
 # MAGIC **Databricks Apps** run web apps inside your workspace. Detective HQ is the game's evidence board. We give it exactly four permissions, and nothing more (**least privilege**, a lesson you'll meet again in the game):
 # MAGIC - **use the two AI models** (for meaning search and for ECHO)
 # MAGIC - **write ECHO's traces** to the MLflow experiment
@@ -225,14 +204,14 @@ print(f"✅ Detective HQ is running: {app.url}")
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 7 · Create the "Start my case" job
+# MAGIC ## Step 6 · Create the "Start my case" job
 # MAGIC A **job** runs code on demand, on serverless compute. This one builds your case:
 # MAGIC 1. loads ECHO Assistant's database into your Lakebase project (from `setup/01_setup_case.sql`)
 # MAGIC 2. creates **your** unique case from your username
 # MAGIC 3. turns every message into an **embedding** with a real AI model (for meaning search)
 # MAGIC 4. writes ECHO's chat **traces** to MLflow
 # MAGIC
-# MAGIC Detective HQ is allowed to **run** this job (so its *Start my case* button works), but not to change it.
+# MAGIC You don't run it yourself: Detective HQ's **Start my case** button runs it for you. Detective HQ is allowed to **run** this job, but not to change it.
 
 # COMMAND ----------
 
@@ -264,45 +243,17 @@ print("✅ Detective HQ may run the job")
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 8 · Build your case
-# MAGIC Now the job runs and builds your unique case. It takes about **6 minutes**: part of the story happens in real time (a "cleanup" deletes evidence a few minutes after your case is created, and in Stage 3 you'll go back in time to recover it).
-
-# COMMAND ----------
-
-import time
-
-if NEW_CASE:
-    run = w.jobs.run_now(job_id=JOB_ID, job_parameters={"username": USERNAME})
-    print(f"Building your case, detective {USERNAME}... (about 6 minutes)")
-    started, last = time.time(), ""
-    while True:
-        r = w.jobs.get_run(run_id=run.run_id)
-        life = str(r.state.life_cycle_state).split(".")[-1]
-        if life != last:
-            print(f"   {int(time.time() - started)}s · {life.lower().replace('_', ' ')}")
-            last = life
-        if life in ("TERMINATED", "SKIPPED", "INTERNAL_ERROR"):
-            break
-        time.sleep(15)
-    result = str(r.state.result_state).split(".")[-1]
-    if result != "SUCCESS":
-        raise RuntimeError(f"Building the case failed ({result}). Open Jobs & Pipelines → '{JOB_NAME}' → the latest run to see why, "
-                           "or click Start my case in Detective HQ to try again.")
-    print("✅ Your case is ready!")
-else:
-    print("✅ Keeping your current case.")
-
-# COMMAND ----------
-
-# MAGIC %md
-# MAGIC ## Step 9 · Open Detective HQ 🕵️
-# MAGIC Click the link below. Keep **two browser tabs** open while you play: Detective HQ (the story and your missions) and **Lakebase** (where you do the detective work).
+# MAGIC ## Step 7 · Open Detective HQ 🕵️
+# MAGIC Click the link below. Detective HQ asks for your **Databricks Community username** (it decides your culprit and clues, so every detective gets a different case), then click **🔎 Start my case**. Your case is ready in about 6 minutes.
+# MAGIC
+# MAGIC Keep **two browser tabs** open while you play: Detective HQ (the story and your missions) and **Lakebase** (where you do the detective work).
 # MAGIC
 # MAGIC Free Edition stops apps after 24 hours. If Detective HQ doesn't open another day, go to **Compute → Apps → detective-hq** and click **Start**. Your progress is saved in Lakebase.
 
 # COMMAND ----------
 
 displayHTML(f"""<div style="font-family:sans-serif;font-size:16px;padding:16px;border:2px solid #1D4ED8;border-radius:10px;background:#EEF4FF">
-  🕵️ <b>Everything is ready, detective {USERNAME}.</b><br><br>
-  <a href="{app.url}" target="_blank" style="font-size:18px;font-weight:700;color:#1D4ED8">👉 Open Detective HQ</a><br><br>
+  🕵️ <b>Everything is ready, detective!</b><br><br>
+  <a href="{app.url}" target="_blank" style="font-size:18px;font-weight:700;color:#1D4ED8">👉 Open Detective HQ</a><br>
+  <span style="font-size:14px">Then type your Community username and click <b>🔎 Start my case</b>.</span><br><br>
   <span style="font-size:13px;color:#475569">{app.url}</span></div>""")

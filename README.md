@@ -30,12 +30,12 @@ You write the SQL yourself in the Lakebase SQL Editor. Every query has a **📖 
 In Databricks, click **Workspace** in the left menu → **Create** (top right) → **Git folder** → paste `https://github.com/Advika0/lakebase-files` → **Create Git folder**.
 
 **2. Run the "Start here" notebook**
-Open **`00_Start_here`** in that folder and click **Run all**. The first time, it stops and shows a box called **Your Community username** at the top: type your username there and click **Run all** again. Then wait about **10 minutes**. Every step explains what it does and prints ✅ when it's done.
+Open **`00_Start_here`** in that folder, click **Run all** and wait about **5 minutes**. Every step explains what it does and prints ✅ when it's done.
 
-**3. Open Detective HQ**
-Click the **👉 Open Detective HQ** link at the end of the notebook. Your case is ready.
+**3. Open Detective HQ and start your case**
+Click the **👉 Open Detective HQ** link at the end of the notebook. Type your **Databricks Community username** and click **🔎 Start my case**. Your unique case is ready in about 6 minutes.
 
-You don't need to install anything, find any IDs or edit any files. The notebook finds (or creates) your Lakebase project, creates the app, the job and the MLflow experiment, and builds your unique case.
+You don't need to install anything, find any IDs or edit any files. The notebook finds (or creates) your Lakebase project, and creates the app, the job and the MLflow experiment. Detective HQ then builds your unique case.
 
 <details><summary>Prefer the command line? (Declarative Automation Bundles + Databricks CLI)</summary>
 
