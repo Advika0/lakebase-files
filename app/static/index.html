@@ -762,10 +762,11 @@ function maybeRiddle(){
 function closeRiddle(n){localStorage.setItem(rdKey(n),"1");$("riddle").classList.add("off")}
 
 /* ================== MAIN LOOP ================== */
-let renderedKey="";
+let renderedKey="";let shownStage=null;   // new stage = case folder back to the top
 function render(){if(!S||S.phase!=="play")return;const key=JSON.stringify([S.stage,S.closed,S.contaminated,ftab,JSON.stringify((S.reveal||{}).production_layers||null)]);
   const ae=document.activeElement;if((CHAT.busy||(ae&&ae.classList&&ae.classList.contains("cIn")))&&document.querySelector(".echoChat")){renderProgress();return}
-  renderProgress();tele();if(key!==renderedKey){renderedKey=key;renderBoard();renderFolder()}
+  renderProgress();tele();if(key!==renderedKey){renderedKey=key;renderBoard();renderFolder();
+    const stageNow=S.closed?6:S.stage;if(stageNow!==shownStage){shownStage=stageNow;const pp=$("paper");if(pp)pp.scrollTop=0}}
   $("foot").textContent=`Vantorix AI · ECHO Assistant · Detective: ${S.username||""}`;maybeRiddle()}
 async function poll(){
   try{const r=await fetch("/api/state");S=await r.json()}catch(e){return}
