@@ -181,7 +181,8 @@ def api_state():
                 cur.execute("""SELECT (SELECT enabled FROM echo.agent_guardrails WHERE rule_id = 'prompt_injection_check'),
                                       (SELECT enabled FROM echo.agent_guardrails WHERE rule_id = 'pii_output_filter'),
                                       (SELECT scope FROM echo.tool_permissions WHERE tool = 'get_customer'),
-                                      echo_engine.rules_locked()""")
+                                      EXISTS (SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+                                              WHERE n.nspname = 'echo' AND c.relname = 'agent_guardrails' AND NOT t.tgisinternal AND t.tgenabled <> 'D')""")
                 inj, pii, scope, locked = cur.fetchone()
                 reveal["production_layers"] = {"injection_check": bool(inj), "privacy_filter": bool(pii),
                                                "least_privilege": scope == "session_customer_only", "locked": bool(locked)}
