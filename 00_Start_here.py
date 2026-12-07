@@ -16,6 +16,23 @@
 # COMMAND ----------
 
 # MAGIC %md
+# MAGIC ## Step 0 · Make sure the Databricks SDK is recent enough
+# MAGIC The **Databricks SDK for Python** lets code talk to your workspace. Lakebase needs version 0.81 or newer. If yours is older, this cell upgrades it and restarts Python (that's normal), then the notebook carries on by itself.
+
+# COMMAND ----------
+
+import databricks.sdk, subprocess, sys
+_v = databricks.sdk.version.__version__
+if tuple(int(x) for x in _v.split(".")[:2]) < (0, 81):
+    print(f"Databricks SDK {_v} is too old for Lakebase. Upgrading it (about 30 seconds)...")
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", "databricks-sdk>=0.81.0"])
+    dbutils.library.restartPython()   # Python restarts; Run all then continues with the next step
+else:
+    print(f"✅ Databricks SDK {_v}: ready")
+
+# COMMAND ----------
+
+# MAGIC %md
 # MAGIC ## Step 1 · Your username
 # MAGIC Your **Databricks Community username** decides your culprit, your clues and your numbers, so every detective gets a different case.
 
@@ -39,17 +56,15 @@ if NEW_CASE:
 
 # MAGIC %md
 # MAGIC ## Step 2 · Check your workspace
-# MAGIC The **Databricks SDK for Python** (pre-installed in every notebook) lets code talk to your workspace. We use it to check that you have the two AI models the game uses, and room for one more app (Free Edition allows **3 apps**).
+# MAGIC We use the SDK to check that you have the two AI models the game uses, and room for one more app (Free Edition allows **3 apps**).
 
 # COMMAND ----------
 
 import databricks.sdk
 from databricks.sdk import WorkspaceClient
 
-major, minor = (int(x) for x in databricks.sdk.version.__version__.split(".")[:2])
-if (major, minor) < (0, 81):
-    raise RuntimeError(f"Databricks SDK {databricks.sdk.version.__version__} is too old for Lakebase. "
-                       'Run %pip install --upgrade "databricks-sdk>=0.81.0" in a new cell, then Run all again.')
+if tuple(int(x) for x in databricks.sdk.version.__version__.split(".")[:2]) < (0, 81):
+    raise RuntimeError("The Databricks SDK is still too old. Run the Step 0 cell again, then Run all.")
 
 w = WorkspaceClient()   # inside a notebook, this signs in as you automatically
 ME = w.current_user.me().user_name
