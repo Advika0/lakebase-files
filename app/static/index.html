@@ -527,7 +527,7 @@ function renderSetup(){
       <p>Type your <b>Community username</b>. It decides your culprit and clues, so use the same one when you submit your proof code.</p>
       <input id="fUser" placeholder="Your Community username" value="${uname}" onkeydown="if(event.key==='Enter')startCase()">
       <div class="su-actions"><button class="su-btn pri" id="startBtn" onclick="startCase()">🔎 ${ri.state==="failed"?"Try again":"Start my case"}</button></div>
-      <details><summary>Prefer to start it from the Jobs page?</summary><p class="su-note" style="margin-top:8px">Open <b>Jobs &amp; Pipelines</b> → <b>"The Lakebase Files · Start my case"</b> → arrow next to <b>Run now</b> → <b>Run now with different settings</b>. Type your name into the existing <b>username</b> value box (don't add a new parameter), then click <b>Run</b>. <a href="${esc(S.jobs_url||lbLink())}" target="_blank">Open Jobs ↗</a></p></details>
+      ${S.error&&/permission denied|InsufficientPrivilege/i.test(S.error)?`<div class="su-note" style="margin-top:10px">ℹ️ Detective HQ can't read your previous case: it was set up before this copy of the app existed. Click <b>Start my case</b> to begin a fresh one.</div>`:""}
       ${S.error&&S.error.indexOf("does not exist")<0&&S.error!=="No case yet"?`<details><summary>Technical details</summary><div class="err">${esc(S.error)}</div></details>`:""}</div>`;
   }
   const busy=preparing||ri.state==="running";
